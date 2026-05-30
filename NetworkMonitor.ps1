@@ -21,6 +21,20 @@ function New-StatusIcon {
     return [System.Drawing.Icon]::FromHandle($handle)
 }
 
+# --- Server酱 微信推送（可选）---
+function Send-WechatNotification {
+    param($Title, $Message)
+    if (-not $env:SERVERCHAN_KEY) { return }
+    Start-Job -ArgumentList $env:SERVERCHAN_KEY, $Title, $Message -ScriptBlock {
+        param($key, $title, $msg)
+        try {
+            $body = @{ title = $title; desp = $msg } | ConvertTo-Json
+            Invoke-RestMethod -Uri "https://sctapi.ftqq.com/$key.send" `
+                -Method Post -Body $body -ContentType "application/json" -TimeoutSec 5 | Out-Null
+        } catch {}
+    } | Out-Null
+}
+
 # --- 检测目标（多主机容错）---
 $hosts = @("114.114.114.114", "8.8.8.8", "223.5.5.5")
 $ping = New-Object System.Net.NetworkInformation.Ping
@@ -92,6 +106,7 @@ try {
             $tray.Text = "网络监控 - 已断开"
             $statusLabel.Text = "状态: 已断开"
             [System.Media.SystemSounds]::Hand.Play()
+            Send-WechatNotification -Title "⚠ 网络已断开" -Message "时间: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`n3个DNS服务器中至少2个无法连通。"
         }
         elseif ($state -eq "offline" -and $online) {
             # 重连！
@@ -100,6 +115,7 @@ try {
             $tray.Text = "网络监控 - 已连接"
             $statusLabel.Text = "状态: 已连接"
             [System.Media.SystemSounds]::Asterisk.Play()
+            Send-WechatNotification -Title "✅ 网络已恢复" -Message "时间: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')`n网络连接已恢复正常。"
         }
 
         [System.Windows.Forms.Application]::DoEvents()
